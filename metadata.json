@@ -1,0 +1,6 @@
+{
+  "name": "Menuê — Cardápio Digital & Gestão Gastronômica",
+  "description": "Cardápio digital de alta gastronomia com QR Code nas mesas, sino para chamar garçom, pedidos em tempo real, gestão financeira e painel administrativo. Protótipo teste ProboHub.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

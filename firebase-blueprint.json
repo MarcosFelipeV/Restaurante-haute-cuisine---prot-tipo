@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Account",
+      "description": "Conta de visitante (Cliente ou Administrador) autenticada via primeiro nome, último nome e senha de 4 dígitos com hash SHA-256.",
+      "type": "object",
+      "properties": {
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "role": { "type": "string", "enum": ["cliente", "administrador"] },
+        "pinHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["firstName", "lastName", "role", "pinHash", "createdAt", "lastLoginAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Item do cardápio digital Menuê com categoria, descrição, preço, tempo de preparo e harmonização.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["Entradas", "Pratos Principais", "Massas & Risotos", "Sobremesas", "Drinks & Vinhos"] },
+        "description": { "type": "string", "minLength": 4, "maxLength": 360 },
+        "price": { "type": "number" },
+        "prepTimeMinutes": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "pairing": { "type": "string", "maxLength": 140 },
+        "dietaryNote": { "type": "string", "maxLength": 120 },
+        "featured": { "type": "boolean" },
+        "available": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "description", "price", "prepTimeMinutes", "imageUrl", "pairing", "dietaryNote", "featured", "available", "sortOrder", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pedido realizado por um cliente a partir da mesa com itens, taxa de serviço, status da cozinha e forma de pagamento.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
+        "tableNumber": { "type": "number" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "accountId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "serviceFee": { "type": "number" },
+        "total": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["recebido", "preparo", "pronto", "entregue", "pago", "cancelado"] },
+        "paymentMethod": { "type": "string", "enum": ["pendente", "pix", "cartao_credito", "cartao_debito"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "tableNumber", "customerName", "accountId", "items", "subtotal", "serviceFee", "total", "notes", "status", "paymentMethod", "createdAt", "updatedAt"]
+    },
+    "WaiterCall": {
+      "title": "WaiterCall",
+      "description": "Chamado de garçom disparado pelo botão de sino na mesa.",
+      "type": "object",
+      "properties": {
+        "tableNumber": { "type": "number" },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "accountId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "enum": ["Chamar Garçom", "Trazer a Conta", "Talheres / Guardanapos", "Sommelier / Vinhos", "Água / Gelo"] },
+        "note": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pendente", "atendido"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tableNumber", "customerName", "accountId", "reason", "note", "status", "createdAt", "resolvedAt"]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Reserva de mesa com confirmação rápida e integração de lembrete via WhatsApp.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "accountId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guests": { "type": "number" },
+        "dateStr": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "timeStr": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "tablePreference": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["pendente", "confirmada", "cancelada"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerName", "accountId", "guests", "dateStr", "timeStr", "tablePreference", "status", "createdAt", "updatedAt"]
+    },
+    "RevenueRecord": {
+      "title": "RevenueRecord",
+      "description": "Lançamento financeiro consolidado para análise de performance de faturamento diário, semanal, mensal e anual.",
+      "type": "object",
+      "properties": {
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "amount": { "type": "number" },
+        "ordersCount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["pix", "cartao_credito", "cartao_debito", "misto"] },
+        "source": { "type": "string", "enum": ["pedido", "historico"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateIso", "amount", "ordersCount", "paymentMethod", "source", "label", "createdAt"]
+    },
+    "RestaurantSettings": {
+      "title": "RestaurantSettings",
+      "description": "Configurações gerais do estabelecimento gerenciadas no Painel Administrativo.",
+      "type": "object",
+      "properties": {
+        "restaurantName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "subtitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "serviceFeePercent": { "type": "number" },
+        "totalTables": { "type": "number" },
+        "whatsappNumber": { "type": "string", "maxLength": 25 },
+        "pixKey": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "openingHours": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "defaultDarkMode": { "type": "boolean" },
+        "lgpdEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["restaurantName", "subtitle", "serviceFeePercent", "totalTables", "whatsappNumber", "pixKey", "openingHours", "defaultDarkMode", "lgpdEnabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Contas de clientes e administradores identificadas por slug de nome + hash SHA-256 da senha de 4 dígitos."
+    },
+    "/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Catálogo do cardápio digital Menuê."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pedidos ativos e finalizados das mesas."
+    },
+    "/waiterCalls/{callId}": {
+      "schema": { "$ref": "#/entities/WaiterCall" },
+      "description": "Alertas em tempo real disparados pelo botão de sino de chamar garçom."
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/Reservation" },
+      "description": "Reservas de mesa com opção de confirmação rápida."
+    },
+    "/revenueRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/RevenueRecord" },
+      "description": "Registros financeiros para o gráfico de faturamento exclusivo do administrador."
+    },
+    "/restaurantSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/RestaurantSettings" },
+      "description": "Configuração do estabelecimento (documento único 'main')."
+    }
+  }
+}

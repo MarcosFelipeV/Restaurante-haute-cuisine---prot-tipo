@@ -1,0 +1,324 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // Validation Blueprint: Account (First name + Last name + 4-digit PIN SHA-256 hash)
+    function isValidAccount(data) {
+      return data.keys().hasAll(['firstName', 'lastName', 'role', 'pinHash', 'createdAt', 'lastLoginAt'])
+        && data.keys().hasOnly(['firstName', 'lastName', 'role', 'pinHash', 'createdAt', 'lastLoginAt'])
+        && isNonEmptyString(data.firstName, 1, 40)
+        && isNonEmptyString(data.lastName, 1, 40)
+        && (data.role == 'cliente' || data.role == 'administrador')
+        && data.pinHash is string
+        && data.pinHash.size() == 64
+        && data.pinHash.matches('^[a-f0-9]{64}$')
+        && data.createdAt is timestamp
+        && data.lastLoginAt is timestamp;
+    }
+
+    // Validation Blueprint: MenuItem
+    function isValidMenuItem(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'description', 'price', 'prepTimeMinutes',
+          'imageUrl', 'pairing', 'dietaryNote', 'featured', 'available',
+          'sortOrder', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'category', 'description', 'price', 'prepTimeMinutes',
+          'imageUrl', 'pairing', 'dietaryNote', 'featured', 'available',
+          'sortOrder', 'updatedAt'
+        ])
+        && isNonEmptyString(data.name, 2, 80)
+        && data.category in ['Entradas', 'Pratos Principais', 'Massas & Risotos', 'Sobremesas', 'Drinks & Vinhos']
+        && isNonEmptyString(data.description, 4, 360)
+        && data.price is number && data.price > 0 && data.price <= 10000
+        && data.prepTimeMinutes is number && data.prepTimeMinutes >= 1 && data.prepTimeMinutes <= 180
+        && isOptionalString(data.imageUrl, 300)
+        && isOptionalString(data.pairing, 140)
+        && isOptionalString(data.dietaryNote, 120)
+        && data.featured is bool
+        && data.available is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Order
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'tableNumber', 'customerName', 'accountId', 'items',
+          'subtotal', 'serviceFee', 'total', 'notes', 'status',
+          'paymentMethod', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'tableNumber', 'customerName', 'accountId', 'items',
+          'subtotal', 'serviceFee', 'total', 'notes', 'status',
+          'paymentMethod', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.orderCode, 3, 20)
+        && data.orderCode.matches('^[A-Z0-9\\-]+$')
+        && data.tableNumber is number && data.tableNumber >= 1 && data.tableNumber <= 99
+        && isNonEmptyString(data.customerName, 2, 90)
+        && isValidId(data.accountId) && data.accountId.size() <= 64
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+        && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 100000
+        && data.serviceFee is number && data.serviceFee >= 0 && data.serviceFee <= 20000
+        && data.total is number && data.total >= data.subtotal && data.total <= 120000
+        && isOptionalString(data.notes, 300)
+        && data.status in ['recebido', 'preparo', 'pronto', 'entregue', 'pago', 'cancelado']
+        && data.paymentMethod in ['pendente', 'pix', 'cartao_credito', 'cartao_debito']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WaiterCall
+    function isValidWaiterCall(data) {
+      return data.keys().hasAll([
+          'tableNumber', 'customerName', 'accountId', 'reason',
+          'note', 'status', 'createdAt', 'resolvedAt'
+        ])
+        && data.keys().hasOnly([
+          'tableNumber', 'customerName', 'accountId', 'reason',
+          'note', 'status', 'createdAt', 'resolvedAt'
+        ])
+        && data.tableNumber is number && data.tableNumber >= 1 && data.tableNumber <= 99
+        && isNonEmptyString(data.customerName, 2, 90)
+        && isValidId(data.accountId) && data.accountId.size() <= 64
+        && data.reason in ['Chamar Garçom', 'Trazer a Conta', 'Talheres / Guardanapos', 'Sommelier / Vinhos', 'Água / Gelo']
+        && isOptionalString(data.note, 200)
+        && data.status in ['pendente', 'atendido']
+        && data.createdAt is timestamp
+        && (data.resolvedAt == null || data.resolvedAt is timestamp);
+    }
+
+    // Validation Blueprint: Reservation
+    function isValidReservation(data) {
+      return data.keys().hasAll([
+          'customerName', 'accountId', 'guests', 'dateStr', 'timeStr',
+          'tablePreference', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerName', 'accountId', 'guests', 'dateStr', 'timeStr',
+          'tablePreference', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.customerName, 2, 90)
+        && isValidId(data.accountId) && data.accountId.size() <= 64
+        && data.guests is number && data.guests >= 1 && data.guests <= 20
+        && isNonEmptyString(data.dateStr, 8, 20)
+        && isNonEmptyString(data.timeStr, 4, 10)
+        && isOptionalString(data.tablePreference, 60)
+        && data.status in ['pendente', 'confirmada', 'cancelada']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: RevenueRecord
+    function isValidRevenueRecord(data) {
+      return data.keys().hasAll([
+          'dateIso', 'amount', 'ordersCount', 'paymentMethod',
+          'source', 'label', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'dateIso', 'amount', 'ordersCount', 'paymentMethod',
+          'source', 'label', 'createdAt'
+        ])
+        && data.dateIso is string
+        && data.dateIso.size() == 10
+        && data.dateIso.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.amount is number && data.amount >= 0 && data.amount <= 500000
+        && data.ordersCount is number && data.ordersCount >= 0 && data.ordersCount <= 5000
+        && data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'misto']
+        && data.source in ['pedido', 'historico']
+        && isNonEmptyString(data.label, 1, 80)
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: RestaurantSettings
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'restaurantName', 'subtitle', 'serviceFeePercent', 'totalTables',
+          'whatsappNumber', 'pixKey', 'openingHours', 'defaultDarkMode',
+          'lgpdEnabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'restaurantName', 'subtitle', 'serviceFeePercent', 'totalTables',
+          'whatsappNumber', 'pixKey', 'openingHours', 'defaultDarkMode',
+          'lgpdEnabled', 'updatedAt'
+        ])
+        && isNonEmptyString(data.restaurantName, 2, 80)
+        && isNonEmptyString(data.subtitle, 2, 140)
+        && data.serviceFeePercent is number && data.serviceFeePercent >= 0 && data.serviceFeePercent <= 25
+        && data.totalTables is number && data.totalTables >= 1 && data.totalTables <= 60
+        && isOptionalString(data.whatsappNumber, 25)
+        && isNonEmptyString(data.pixKey, 3, 100)
+        && isNonEmptyString(data.openingHours, 3, 80)
+        && data.defaultDarkMode is bool
+        && data.lgpdEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // Connectivity probe
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Accounts: exact lookup only, zero listing/enumeration
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if false;
+      allow create: if isValidId(accountId)
+        && isValidAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().lastLoginAt == request.time;
+      allow update: if isValidId(accountId)
+        && isValidAccount(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().pinHash == existing().pinHash
+        && incoming().firstName == existing().firstName
+        && incoming().lastName == existing().lastName
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'lastLoginAt'])
+        && incoming().lastLoginAt == request.time;
+      allow delete: if false;
+    }
+
+    // Public digital menu catalog
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if resource.data.price > 0;
+      allow create: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'description', 'price', 'prepTimeMinutes',
+          'imageUrl', 'pairing', 'dietaryNote', 'featured', 'available',
+          'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(itemId);
+    }
+
+    // Orders with action-based updates & terminal state lock
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId);
+      allow list: if resource.data.tableNumber >= 1;
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().status == 'recebido'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().orderCode == existing().orderCode
+        && incoming().accountId == existing().accountId
+        && incoming().tableNumber == existing().tableNumber
+        && incoming().updatedAt == request.time
+        && existing().status != 'pago'
+        && existing().status != 'cancelado'
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'updatedAt'])
+          || (existing().status == 'recebido' && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Waiter bell calls with terminal lock on atendido
+    match /waiterCalls/{callId} {
+      allow get: if isValidId(callId);
+      allow list: if resource.data.tableNumber >= 1;
+      allow create: if isValidId(callId)
+        && isValidWaiterCall(incoming())
+        && incoming().status == 'pendente'
+        && incoming().resolvedAt == null
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(callId)
+        && isValidWaiterCall(incoming())
+        && existing().status == 'pendente'
+        && incoming().status == 'atendido'
+        && incoming().createdAt == existing().createdAt
+        && incoming().tableNumber == existing().tableNumber
+        && incoming().accountId == existing().accountId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAt'])
+        && incoming().resolvedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Table reservations
+    match /reservations/{reservationId} {
+      allow get: if isValidId(reservationId);
+      allow list: if resource.data.guests >= 1;
+      allow create: if isValidId(reservationId)
+        && isValidReservation(incoming())
+        && incoming().status == 'pendente'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reservationId)
+        && isValidReservation(incoming())
+        && existing().status != 'cancelada'
+        && incoming().createdAt == existing().createdAt
+        && incoming().accountId == existing().accountId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Immutable revenue records for admin performance chart
+    match /revenueRecords/{recordId} {
+      allow get: if isValidId(recordId);
+      allow list: if resource.data.amount >= 0;
+      allow create: if isValidId(recordId)
+        && isValidRevenueRecord(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Restaurant global settings (single document: main)
+    match /restaurantSettings/{settingId} {
+      allow get: if settingId == 'main';
+      allow list: if false;
+      allow create: if settingId == 'main'
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if settingId == 'main'
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'restaurantName', 'subtitle', 'serviceFeePercent', 'totalTables',
+          'whatsappNumber', 'pixKey', 'openingHours', 'defaultDarkMode',
+          'lgpdEnabled', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
